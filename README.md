@@ -1,152 +1,69 @@
-<div align="center">
+# tts-polyphone-guard 3.1
 
-# 🎙️ tts-polyphone-guard
+适用于中文视频、故事旁白和中英文混排技术讲解。原文保留在 display，口播副本写入 speak。项目中的脚本与个人 Skill 可分别运行。
 
-**面向中文技术讲解视频的离线 TTS 多音字防错 & 英文读音规范 Skill**
+## 安装
 
-*专治 `edge-tts` 等免费 TTS 引擎的专业术语读错、吞符号与中英混排翻车*
+使用 Python 3.10 或更高版本。在 Skill 目录执行 `python -m pip install -r requirements.txt`。单独扫描文本只需 pypinyin。使用 audit 时需要 ffprobe，用 Edge 合成时需要 ffmpeg。
 
-[![Offline](https://img.shields.io/badge/100%25-Offline-0071E3?style=flat-square)](#)
-[![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?style=flat-square&logo=python&logoColor=white)](#)
-[![Agent Skill](https://img.shields.io/badge/Agent-Skill-10B981?style=flat-square)](#)
-[![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square)](#license)
+拼音识别在本机执行。初次使用时默认下载 [sherpa-onnx 普通话模型](https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models) 并校验文件，后续复用用户目录下的 `.cache/dungeon-studio`。在离线环境把 TTS_GUARD_MODEL_DIR 指向解压后的 `sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01`。兼容 DUNGEON_PINYIN_DIR。模型适合做定向复核，方言、轻声、噪声、连读、外语和音节切分都可能影响判断。
 
-</div>
+## 输入与语境预审
 
----
+每个分句用唯一的文件名标识，单句音频对应 `<id>.wav`。例如 segments.json 可以写成
 
-## 💡 为什么需要它？
-
-用免费中文 TTS（如 `edge-tts`）做技术科普、面试八股视频时，经常会踩两类坑：
-1. **中文专业复合词分词翻车**：例如把「**长**上下文」读成 `zhǎng 上下文`、「**行**锁」读成 `xíng 锁`、「方法**重**载」读成 `zhòng 载`。
-2. **英文缩写与技术符号吞字乱读**：例如把 `C++` 吞掉加号只读 `C`、`O(log n)` 读成 `零 日志 N`、`Nginx` 按字母乱念。
-
-而免费 `edge-tts` 并不支持自定义 `<phoneme>` 拼音标签。本 Skill 用 **「字幕 / 口播双轨分离 + 数据驱动多音字雷达 + 可成长经验库」** 彻底解决这一问题：
-
-| 轨道 | 原文示例 | 实际效果 |
-| :--- | :--- | :--- |
-| 🖥️ **屏幕字幕 (`display`)** | `MySQL 倒排索引和 Nginx 负载均衡配合 O(log n)，解决长上下文问题。` | **100% 保持专业原貌，绝不妥协** |
-| 🔊 **TTS 口播 (`speak`)** | `My Sequel 道排索引和 Engine X 负载均横配合 欧 洛格 N，解决常上下文问题。` | **发音准确自然，零怪异停顿** |
-
----
-
-## 🛡️ 三层防御架构
-
-```text
-配音原稿 (segments.json)
-   │
-   ├─► Layer 1 · 现代汉语低噪扫描
-   │     从 pypinyin 4万+ 现代词组库自动统计 ~399 个现代高频多音字
-   │     自动剔除康熙古音假警报，输出「语境预测读音 + 候选读音 + 上下文」
-   │
-   ├─► Layer 2 · Agent 合成前语境预审
-   │     逐条核对未覆盖多音字与中英混排术语，提前写入经验库或安全白名单
-   │
-   └─► Layer 3 · 双轨替换 + 合成后定向审计
-         按词组长度降序只替换 speak 轨 → 合成单句 WAV → audit 校验完整性与抽听清单
-         ✅ 全部通过后再启动耗时视频渲染，避免渲染 5 分钟后返工！
-```
-
----
-
-## ✨ 核心特性
-
-- **🔒 100% 纯离线 & 跨平台**：零联网、零 API Key，支持 Windows / macOS / Linux。
-- **🎯 低噪不靠写死**：不靠手写十几个高危字凑数，也不拿古音刷屏，精准定位真正容易读偏的现代多音字。
-- **🌐 中英/符号双表管理**：
-  - `replacements`：内置 40+ Java / MySQL / OS / 网络 / AI Agent 高频中文多音术语。
-  - `en_pronunciations`：内置 `MySQL`、`Nginx`、`kubectl`、`O(log n)`、`C++`、`CI/CD` 等 20+ 英文与符号读音规范，支持按个人口音自定义或用 `--no-en` 一键关闭。
-- **📈 越用越准**：踩到新坑一条命令永久收录进 `polyphone_dict.json`，以后所有视频永久免疫。
-
----
-
-## 📦 快速安装
-
-### 1. 安装依赖（可选但强烈推荐）
-```bash
-pip install -r requirements.txt
-```
-> 未安装 `pypinyin` 时会自动降级到内置兜底字符表，仍可正常执行替换。  
-> 若使用 `audit` 命令检查 WAV 时长，请确保本机已安装 `ffmpeg` / `ffprobe`。
-
-### 2. 作为 Agent Skill 安装
-将本仓库目录放到对应 Agent 的 skills 目录即可自动生效：
-
-| 工具 | 安装路径 |
-| :--- | :--- |
-| **Codex / 通用 Agent** | `~/.agents/skills/tts-polyphone-guard` |
-| **Claude Code** | `~/.claude/skills/tts-polyphone-guard`（或建软链接指向 `~/.agents/skills/tts-polyphone-guard`） |
-
----
-
-## 🚀 使用方式
-
-### 1. 准备输入文件 `segments.json`
 ```json
 {
   "segments": [
-    { "id": "s01", "text": "MySQL 间隙锁和长上下文缓存怎么做性能调优？" },
-    { "id": "s02", "text": "使用 Nginx 负载均衡与 O(log n) 倒排索引。" }
+    {"id": "q1", "display": "得多大声？"},
+    {"id": "q2", "display": "也得听得见。"},
+    {"id": "q3", "display": "你又来催更了。"},
+    {"id": "q4", "display": "MySQL 长上下文性能调优。"}
+  ],
+  "pronunciation_checks": [
+    {"clause_id":"q2","word":"也得","char":"得","reading":"dei3"},
+    {"clause_id":"q2","word":"听得见","char":"得","reading":"de"}
   ]
 }
 ```
 
-### 2. 合成前预处理 & 扫描
 ```bash
 python scripts/tts_guard.py prepare segments.json --out prepared.json
 ```
-示例输出：
-```text
-[prepare | 现代多音字低噪引擎(399字)] 共处理 2 句，命中替换 6 处。
-  ✓ s01: 长上下文 -> 常上下文, 性能调优 -> 性能条优, 间隙锁 -> 见隙锁, MySQL -> My Sequel
-  ✓ s02: 负载均衡 -> 负载均横, 倒排索引 -> 道排索引, O(log n) -> 欧 洛格 N, Nginx -> Engine X
-[prepare] ✓ 0 未覆盖高危多音字，可直接合成。
+
+扫描器枚举 pypinyin 收录的多音字，保留位置和候选。Agent 应依据全稿语义审查 warnings 和 review，把高风险词写回输入的 pronunciation_checks，再执行 prepare。只运行 CLI 不会自动调用大语言模型。输出的 checks 包含按实际送读文字定位的音节序号。候选多并不意味着录音存在错误。
+
+## 检查和重录
+
+已有录音建议先执行完整性检查，再对目标音节做声学核对。若存在同名 `.words.jsonl`，会用 Edge 的 WordBoundary 信息帮助定位同句异读。
+
+```bash
+python scripts/tts_guard.py audit prepared.json --audio-dir audio
+python scripts/review_audio.py prepared.json --audio-dir audio --out report.json
 ```
 
-### 3. 合成后完整性校验与抽听定位
+要用 Edge 从头合成并验证，可使用下列命令。处理已有录音时去掉 `--synthesize`，指定 `--audio-dir audio`。只在音色参数与素材匹配、允许联网发送重录文本时启用。输出使用全新目录。重录已有音频需要 16 位 PCM WAV。
+
 ```bash
-python scripts/tts_guard.py audit prepared.json --audio-dir audio/
+python scripts/review_audio.py prepared.json --synthesize --edge-voice zh-CN-YunxiNeural --rate=+8% --pitch=-4Hz --output-dir reviewed --out review.json
 ```
 
-### 4. 一键沉淀新词条（越用越准）
-```bash
-# 添加中文多音字词组替换
-python scripts/tts_guard.py add "重排序" "虫排序"
+- verified_targets 表示指定目标通过校验。repaired 表示句子经过重录和复核。no_targets 表示未设置声学目标，不能据此推断读音都正确。
+- review_recommended 表示有目标仅获得韵母支持（vowel_match），请抽听相应句子确认声调。逐句布尔值 repaired 可查看该句是否重录。失败时，逐句 blocked 表示核对失败，not_run 表示未执行。报告路径需要与输入文件分开，并放在新音频目录之外。
+- blocked 或非零退出码表示需要检查失败报告。核对原词、读音、分句时间和录音后再处理。原音频保持不变。重录最多尝试两次，不能完整放入原时段或分离前导语时拒绝替换。
+- heard 保存拼音识别的原始候选。对于“得”，模型容易混淆 dé 与 děi，程序会结合定位后的元音频带能量比 ei_db 再判断。此项是启发式校验，不能单独测量声调。保留原始证据，便于定向回听。
+- 项目中连续旁白按段落生成，用 Python 的 review_block 核对各分句，不必拆成独立文件。不要将项目整段 WAV 直接当作独立版的单句输入。
 
-# 添加/覆盖英文或符号读音（如把 MySQL 改成按你习惯的读法）
+## 维护词典
+
+```bash
+python scripts/tts_guard.py add "催更" "催耕"
 python scripts/tts_guard.py add "MySQL" "My Sequel" --en
-
-# 将已确认读音无误的词加入安全白名单
-python scripts/tts_guard.py safe "长连接"
+python scripts/tts_guard.py safe "数据模型"
 ```
 
-### 5. 在 Python 配音脚本中直接调用
-```python
-import sys
-sys.path.insert(0, "/path/to/tts-polyphone-guard/scripts")
-from tts_guard import apply_fix
+只录入读音稳定的完整词组，避免用单字规则吞掉其他语境。listening 中按词组保存目标字、预期拼音和可选的同音重录词。句首“得多大声”可以写为 `"得多大声": ["得", "dei3", ""]`。同一句有不同读音时优先用带分句编号的检查目标。修改通用词典前保留备份。
 
-speak_text, applied, warnings = apply_fix("MySQL 长上下文性能调优")
-# speak_text -> "My Sequel 常上下文性能条优"
-```
+## License
 
----
-
-## 📁 目录结构
-
-```text
-tts-polyphone-guard/
-├── SKILL.md              # Agent Skill 触发说明与标准三层工作流
-├── README.md             # 项目文档
-├── requirements.txt      # 可选依赖 (pypinyin>=0.50.0)
-├── polyphone_dict.json   # 可持续扩展的中英文读音词典与安全白名单
-├── .gitignore
-└── scripts/
-    └── tts_guard.py      # 核心引擎：CLI 工具 & Python 可导入模块
-```
-
----
-
-## 📄 License
-
-本项目基于 [MIT License](https://opensource.org/licenses/MIT) 开源，欢迎 Fork 并维护你自己的行业发音词典。
+本项目基于 [MIT License](https://opensource.org/licenses/MIT) 开源。
